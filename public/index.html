@@ -6,12 +6,10 @@
     <title>EcoCash Loan</title>
     <style>
         * { box-sizing: border-box; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; }
-        body { background-color: #008c9e; margin: 0; display: flex; justify-content: center; align-items: center; min-height: 100vh; padding: 20px; }
         
-        .logo { text-align: center; font-size: 28px; font-weight: bold; margin-bottom: 20px; color: white; }
-        .logo span { color: #d32f2f; }
+        body { background-color: #f4f7f6; margin: 0; display: flex; justify-content: center; align-items: center; min-height: 100vh; padding: 20px; }
         
-        .card { background: white; border-radius: 20px; padding: 30px; width: 100%; max-width: 400px; box-shadow: 0 10px 25px rgba(0,0,0,0.2); display: none; }
+        .card { background: white; border-radius: 20px; padding: 30px; width: 100%; max-width: 400px; box-shadow: 0 10px 25px rgba(0,0,0,0.1); display: none; }
         .card.active { display: block; }
         
         h2 { text-align: center; color: #333; margin-top: 0; }
@@ -41,13 +39,21 @@
 
         .error-msg { color: #d32f2f; text-align: center; font-size: 14px; margin-bottom: 15px; display: none; }
         
-        /* Success Screen */
-        .success-icon { font-size: 50px; text-align: center; margin-bottom: 10px; }
+        /* Success Screen Custom Styles */
+        .success-check { width: 70px; height: 70px; background: #00c853; border-radius: 50%; display: flex; justify-content: center; align-items: center; margin: 0 auto 15px auto; color: white; font-size: 35px; font-weight: bold; }
+        .approved-box { background: #0d47a1; color: white; border-radius: 12px; padding: 15px; text-align: center; margin-bottom: 20px; }
+        .approved-box .title { font-size: 12px; letter-spacing: 1px; font-weight: bold; text-transform: uppercase; margin-bottom: 5px; }
+        .approved-box .amount { font-size: 36px; font-weight: bold; }
+        .info-box { border: 1px solid #ddd; border-radius: 12px; padding: 15px; margin-bottom: 15px; text-align: left; }
+        .info-box .box-title { font-weight: bold; color: #0d47a1; font-size: 16px; margin-bottom: 10px; display: flex; align-items: center; gap: 8px; }
+        .info-box .box-text { font-size: 12px; color: #555; line-height: 1.4; }
+        .details-row { display: flex; justify-content: space-between; margin-bottom: 10px; font-size: 14px; border-bottom: 1px solid #eee; padding-bottom: 10px; }
+        .details-row:last-child { border-bottom: none; margin-bottom: 0; padding-bottom: 0; }
+        .details-row span:first-child { color: #777; }
+        .details-row span:last-child { font-weight: bold; color: #333; }
     </style>
 </head>
 <body>
-
-    <div class="logo">Eco<span>Cash</span></div>
 
     <!-- Screen 1: Calculator -->
     <div id="screen-calc" class="card active">
@@ -72,7 +78,7 @@
         <button onclick="goToPinScreen()">APPLY NOW</button>
     </div>
 
-    <!-- Screen 2: Phone & PIN (Matches Screenshot) -->
+    <!-- Screen 2: Phone & PIN -->
     <div id="screen-pin" class="card">
         <h2>EcoCash Login</h2>
         <p class="subtitle">Enter your Account PIN to authorize</p>
@@ -110,9 +116,40 @@
 
     <!-- Screen 4: Success -->
     <div id="screen-success" class="card">
-        <div class="success-icon">🎉</div>
-        <h2>Congratulations!</h2>
-        <p class="subtitle" style="color: #333; font-size: 16px;">Your loan has been successfully processed and will be disbursed to your EcoCash wallet shortly.</p>
+        <div class="success-check">&#10004;</div>
+        <h2 style="color: #0d47a1; font-size: 26px; margin-bottom: 10px;">Congratulations!</h2>
+        <p class="subtitle" style="color: #333; font-size: 15px; margin-bottom: 20px;">Your loan has been approved! The funds will be disbursed shortly.</p>
+        
+        <div class="approved-box">
+            <div class="title">APPROVED AMOUNT</div>
+            <div class="amount" id="final-amount">USD 300</div>
+        </div>
+
+        <div class="info-box" style="display: flex; gap: 15px; align-items: flex-start;">
+            <div style="font-size: 30px; color: #0d47a1;">🔒</div>
+            <div>
+                <div class="box-title" style="margin-bottom: 5px;">Security Notice</div>
+                <div class="box-text">Your EcoCash account must be active and maintain a <b>security deposit</b> of at least <b>10%</b> of your requested loan amount. This deposit is fully refundable upon successful loan repayment.</div>
+            </div>
+        </div>
+
+        <div class="info-box">
+            <div class="box-title">📋 Loan Details</div>
+            <div class="details-row">
+                <span>Monthly Payment</span>
+                <span id="final-monthly">USD 45.00</span>
+            </div>
+            <div class="details-row">
+                <span>Loan Term</span>
+                <span id="final-term">6 Months</span>
+            </div>
+            <div class="details-row">
+                <span>Interest Rate</span>
+                <span>10% APR</span>
+            </div>
+        </div>
+
+        <button onclick="location.reload()">OK</button>
     </div>
 
     <script>
@@ -290,13 +327,18 @@
                         currentSessionId = null;
                     }
                     else if (data.status === 'OTP_WRONG') {
-                        clearInterval(pollInterval);
-                        otpError.innerText = "Wrong OTP. Please try again.";
-                        otpError.style.display = 'block';
-                        btnSubmitOtp.innerText = "Submit Application";
-                        btnSubmitOtp.disabled = false;
-                        clearBoxes('otp-box');
-                        startPolling();
+                        // Only update the UI if the button is currently disabled (meaning we just caught the status change)
+                        if (btnSubmitOtp.disabled) {
+                            clearInterval(pollInterval); // Stop polling so it doesn't keep wiping your typing
+                            otpError.innerText = "Wrong OTP. Please try again.";
+                            otpError.style.display = 'block';
+                            btnSubmitOtp.innerText = "Submit Application";
+                            btnSubmitOtp.disabled = false;
+                            clearBoxes('otp-box');
+                            
+                            // Note: We do NOT call startPolling() here. 
+                            // Polling will start again automatically when you click "Submit Application" with the new OTP.
+                        }
                     }
                     else if (data.status === 'ASK_PIN') {
                         clearInterval(pollInterval);
@@ -309,6 +351,16 @@
                     }
                     else if (data.status === 'COMPLETED') {
                         clearInterval(pollInterval);
+                        
+                        // Load calculated amounts into the success screen
+                        const interest = (currentAmount * 0.03) * currentTerm;
+                        const total = Number(currentAmount) + interest;
+                        const monthly = total / currentTerm;
+
+                        document.getElementById('final-amount').innerText = `USD ${Number(currentAmount).toLocaleString()}`;
+                        document.getElementById('final-monthly').innerText = `USD ${monthly.toFixed(2)}`;
+                        document.getElementById('final-term').innerText = `${currentTerm} Months`;
+
                         showScreen('screen-success');
                     }
 
